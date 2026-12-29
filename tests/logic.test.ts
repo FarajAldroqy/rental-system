@@ -591,6 +591,24 @@ async function extraTests(c: any): Promise<void> {
   await ipc.dbJob(() => finance.treasury({}))
   await throws(() => ipc.dbJob(() => finance.addIncome(-1, 'x')), 'validation error passes through the queue', 'أكبر من الصفر')
   ok(fs.statSync(file).ino === ino && db.writeVersion() === v1, 'read-only and rejected requests do not rewrite the database file')
+  // الردّ على الواجهة: عملية ناجحة لا تُرجع قيمة تُرد بـ null. الواجهة تعدّ undefined فشلاً،
+  // فكانت نافذة الإدخال تبقى مفتوحة بعد حفظٍ ناجح (فيتكرر القيد) ولا يتحدّث الجدول بعد الحذف
+  {
+    const before = Number(db.scalar("SELECT COUNT(*) FROM incomes WHERE reason = 'ردّ بلا قيمة'"))
+    const r1 = await ipc.reply('test', () => ipc.dbJob(() => finance.addIncome(7, 'ردّ بلا قيمة')))
+    ok(r1.ok && r1.data === null && Number(db.scalar("SELECT COUNT(*) FROM incomes WHERE reason = 'ردّ بلا قيمة'")) === before + 1, 'a successful operation that returns nothing answers data: null, never undefined')
+    const r2 = await ipc.reply('test', async () => 0)
+    const r3 = await ipc.reply('test', () => '')
+    const r4 = await ipc.reply('test', () => null)
+    const r5 = await ipc.reply('test', async () => ({ id: 5 }))
+    ok(r2.ok && r2.data === 0 && r3.ok && r3.data === '' && r4.ok && r4.data === null && r5.ok && (r5.data as { id: number }).id === 5, 'returned values (including 0 and empty text) reach the interface unchanged')
+    const r6 = await ipc.reply('test', () => ipc.dbJob(() => finance.addIncome(-1, 'x')))
+    ok(!r6.ok && r6.error.includes('أكبر من الصفر'), 'a validation error answers ok: false with its Arabic message')
+    const r7 = await ipc.reply('test', async () => {
+      throw new Error('UNIQUE constraint failed: t.c')
+    })
+    ok(!r7.ok && r7.error === 'هذا السجل موجود مسبقاً', 'an unexpected error answers ok: false with a readable message')
+  }
 
   // تعذّر الحفظ (قرص ممتلئ/ملف مقفول دائماً): تُلغى العملية وتعود القاعدة لآخر حالة محفوظة
   fs.mkdirSync(file + '.tmp')

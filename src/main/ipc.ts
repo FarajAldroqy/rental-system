@@ -84,17 +84,25 @@ function friendly(err: unknown): string {
   return 'حدث خطأ غير متوقع: ' + m
 }
 
-/** كل استدعاء يعيد {ok, data} أو {ok:false, error} حتى تظهر رسائل الخطأ بالعربية في الواجهة */
+export type Reply = { ok: true; data: unknown } | { ok: false; error: string }
+
+/**
+ * يغلّف نتيجة العملية في الردّ الذي تنتظره الواجهة: {ok, data}، أو {ok:false, error} برسالة عربية.
+ * العملية التي لا تُرجع قيمة (تعديل/حذف/حفظ) تُرد بـ null لا undefined: الواجهة تعدّ undefined فشلاً،
+ * فكانت العملية تنجح دون أن تُغلق النافذة أو يتحدّث الجدول، فيكرّر المستخدم الإدخال ويتكرر القيد.
+ */
+export async function reply(channel: string, run: () => unknown): Promise<Reply> {
+  try {
+    return { ok: true, data: (await run()) ?? null }
+  } catch (err) {
+    if (err instanceof AppError) return { ok: false, error: err.message }
+    logError(err, `[${channel}]`)
+    return { ok: false, error: friendly(err) }
+  }
+}
+
 function respond(channel: string, run: (...args: any[]) => Promise<unknown>): void {
-  ipcMain.handle(channel, async (_e, ...args) => {
-    try {
-      return { ok: true, data: await run(...args) }
-    } catch (err) {
-      if (err instanceof AppError) return { ok: false, error: err.message }
-      logError(err, `[${channel}]`)
-      return { ok: false, error: friendly(err) }
-    }
-  })
+  ipcMain.handle(channel, (_e, ...args) => reply(channel, () => run(...args)))
 }
 
 /** عملية بيانات: تُنفَّذ في الطابور وتُحفظ قبل الرد. lazy: لا يفشل الطلب إن تعذّر الحفظ (سجل الدخول) */
