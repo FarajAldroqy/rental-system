@@ -1,0 +1,52 @@
+# يبني مثبّت ويندوز (.exe) ويشغّل الاختبارات على ويندوز عند كل رفع إلى main، أو يدوياً من تبويب Actions.
+# المثبّت يُحمَّل من صفحة التشغيل: Artifacts → RentalSystem-Windows-Setup
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    name: Windows installer (.exe)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Build app
+        run: npx electron-vite build
+      - name: Build installer
+        run: npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RentalSystem-Windows-Setup
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  tests:
+    name: Tests on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
