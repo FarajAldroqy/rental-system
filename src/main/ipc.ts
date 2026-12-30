@@ -198,7 +198,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   // ---- printing (البيانات تُقرأ داخل الطابور، ونافذة المعاينة تُفتح خارجه)
   handleUi('print:receipt', async (rn: string) => {
     const d = await dbJob(() => payments.receiptDetails(rn))
-    await openPrintWindow(receiptHtml(d), `إيصال ${rn}`, true)
+    await openPrintWindow(receiptHtml(d), `إيصال ${rn}`, true, { pageSize: 'A5', landscape: true })
   })
   handleUi('print:table', async (r: TableReport) => {
     requirePerm('dashboard')

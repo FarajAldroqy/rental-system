@@ -81,16 +81,22 @@ export function closePrintWindows(): void {
   printWindows.length = 0
 }
 
-/** فتح نافذة معاينة للطباعة */
-export async function openPrintWindow(html: string, title: string, autoPrint = false): Promise<void> {
+export interface PrintOptions {
+  pageSize: 'A4' | 'A5'
+  landscape: boolean
+}
+
+/** فتح نافذة معاينة للطباعة.
+ *  عند تمرير printOpts تُفتح نافذة الطباعة من التطبيق نفسه بمقاس الورق والاتجاه المحدّدين مسبقاً،
+ *  لأن نافذة الطباعة في النظام تتجاهل مقاس @page وتعود لإعداد الطابعة الافتراضي (A4 طولي). */
+export async function openPrintWindow(html: string, title: string, autoPrint = false, printOpts?: PrintOptions): Promise<void> {
   const dir = printDir()
   await fs.promises.mkdir(dir, { recursive: true })
   const file = path.join(dir, `print_${Date.now()}_${++printSeq}.html`)
-  await fs.promises.writeFile(
-    file,
-    autoPrint ? html.replace('</body>', '<script>setTimeout(()=>window.print(),400)</script></body>') : html,
-    'utf-8'
-  )
+  let out = html
+  if (printOpts) out = out.replace('onclick="window.print()"', `onclick="location.hash='p'+Date.now()"`)
+  else if (autoPrint) out = out.replace('</body>', '<script>setTimeout(()=>window.print(),400)</script></body>')
+  await fs.promises.writeFile(file, out, 'utf-8')
   while (printWindows.length >= MAX_PRINT_WINDOWS) {
     const oldest = printWindows.shift()
     if (oldest && !oldest.isDestroyed()) oldest.destroy()
@@ -103,6 +109,14 @@ export async function openPrintWindow(html: string, title: string, autoPrint = f
     backgroundColor: '#eef1f5',
     webPreferences: { sandbox: true, contextIsolation: true, spellcheck: false }
   })
+  const doPrint = (): void => {
+    if (win.isDestroyed() || !printOpts) return
+    win.webContents.print({ silent: false, printBackground: true, pageSize: printOpts.pageSize, landscape: printOpts.landscape })
+  }
+  if (printOpts)
+    win.webContents.on('did-navigate-in-page', (_e, url) => {
+      if (/#p\d+$/.test(url)) doPrint()
+    })
   printWindows.push(win)
   win.on('closed', () => {
     const i = printWindows.indexOf(win)
@@ -114,7 +128,9 @@ export async function openPrintWindow(html: string, title: string, autoPrint = f
   } catch (e) {
     // أُغلقت النافذة قبل اكتمال التحميل — ليس خطأً
     if (!win.isDestroyed()) throw e
+    return
   }
+  if (printOpts && autoPrint) setTimeout(doPrint, 400)
 }
 
 // ---------------------------------------------------------------- Receipt
@@ -176,27 +192,31 @@ export function receiptHtml(r: ReceiptData): string {
     <div class="sign"><div>المحصّل: ${esc(r.created_by || '')}</div><div>${esc(s.office_name)} <span class="sl"></span></div></div>
   </div>`
 
+  // إيصال بعرض الصفحة على ورق A5؛ كل نسخة في صفحة مستقلة
   const copies = Array.from({ length: s.receipt_copies }, () => one).join('<div class="cut"></div>')
   return page(`إيصال ${r.receipt_number}`, `<div class="sheet receipts">${copies}</div>`, {
-    size: 'A4',
+    size: 'A5 landscape',
     extraCss: `
-    .receipts{max-width:760px;padding:20px}
-    .receipt{border:1.5px solid #d1d5db;border-radius:14px;padding:16px 20px;page-break-inside:avoid}
-    .rh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
-    .tag{background:#b91c1c;color:#fff;font-weight:800;padding:8px 18px;border-radius:8px;font-size:16px;min-width:100px;text-align:center}
-    .office{flex:1;text-align:center;font-size:20px;font-weight:800;color:#1d4ed8}
-    .rn{font-size:13px;color:#374151;font-weight:600;margin-top:2px}
-    .logo{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid #e5e7eb}
-    .meta{display:flex;justify-content:space-between;font-size:13px;margin:4px 0}
+    @page{margin:6mm}
+    .receipts{max-width:820px;padding:20px}
+    .receipt{border:1.5px solid #d1d5db;border-radius:14px;padding:18px 26px;page-break-inside:avoid;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+    .rh{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .tag{background:#b91c1c;color:#fff;font-weight:800;padding:8px 18px;border-radius:8px;font-size:18px;min-width:110px;text-align:center}
+    .office{flex:1;text-align:center;font-size:26px;font-weight:800;color:#1d4ed8}
+    .rn{font-size:16px;color:#374151;font-weight:600;margin-top:2px}
+    .logo{width:92px;height:92px;object-fit:cover;border-radius:10px;border:1px solid #e5e7eb}
+    .meta{display:flex;justify-content:space-between;font-size:16px}
     .meta span{color:#6b7280}
-    .line{font-size:13px;margin:6px 0 10px}
-    .amt{font-weight:800;color:#1d4ed8;font-size:15px}
-    .words{text-align:center;margin-top:12px;font-size:14px}
-    .notes{margin-top:8px;font-size:12px;color:#b91c1c}
-    .sign{display:flex;justify-content:space-between;margin-top:18px;font-size:13px}
-    .sl{display:inline-block;border-bottom:1.5px solid #111;width:110px;margin-inline-start:8px}
+    .line{font-size:16px}
+    .receipt table{font-size:16px}
+    .receipt th,.receipt td{padding:10px 8px}
+    .amt{font-weight:800;color:#1d4ed8;font-size:20px}
+    .words{text-align:center;font-size:18px}
+    .notes{font-size:14px;color:#b91c1c}
+    .sign{display:flex;justify-content:space-between;margin-top:14px;font-size:16px}
+    .sl{display:inline-block;border-bottom:1.5px solid #111;width:140px;margin-inline-start:8px}
     .cut{border-top:2px dashed #cbd5e1;margin:18px 0}
-    @media print{.receipts{padding:0}.cut{margin:10px 0}}`
+    @media print{.receipts{padding:0;max-width:none;width:100%}.receipt{height:135mm}.cut{border:0;margin:0;page-break-after:always}}`
   })
 }
 
