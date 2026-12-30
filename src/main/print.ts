@@ -111,7 +111,7 @@ export async function openPrintWindow(html: string, title: string, autoPrint = f
   })
   const doPrint = (): void => {
     if (win.isDestroyed() || !printOpts) return
-    win.webContents.print({ silent: false, printBackground: true, pageSize: printOpts.pageSize, landscape: printOpts.landscape })
+    win.webContents.print({ silent: false, printBackground: true, color: true, pageSize: printOpts.pageSize, landscape: printOpts.landscape })
   }
   if (printOpts)
     win.webContents.on('did-navigate-in-page', (_e, url) => {
@@ -201,7 +201,8 @@ export function receiptHtml(r: ReceiptData): string {
     .receipts{max-width:820px;padding:20px}
     .receipt{border:1.5px solid #d1d5db;border-radius:14px;padding:18px 26px;page-break-inside:avoid;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
     .rh{display:flex;align-items:center;justify-content:space-between;gap:12px}
-    .tag{background:#b91c1c;color:#fff;font-weight:800;padding:8px 18px;border-radius:8px;font-size:18px;min-width:110px;text-align:center}
+    .tag{background:#fff;color:#b91c1c;border:2px solid #b91c1c;font-weight:800;padding:6px 16px;border-radius:8px;font-size:20px;min-width:110px;text-align:center}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .office{flex:1;text-align:center;font-size:26px;font-weight:800;color:#1d4ed8}
     .rn{font-size:16px;color:#374151;font-weight:600;margin-top:2px}
     .logo{width:92px;height:92px;object-fit:cover;border-radius:10px;border:1px solid #e5e7eb}
